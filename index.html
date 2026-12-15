@@ -138,11 +138,12 @@ h2.sec{font-size:20px;margin:22px 0 8px}
 // =====================================================================
 //  REGISTR APLIKACÍ – novou aplikaci přidáš sem (viz MODULY.md)
 // =====================================================================
-const VERSION='2026.12.12';   // verze hlavní aplikace – při každé úpravě změnit
+const VERSION='2026.12.15';   // verze hlavní aplikace – při každé úpravě změnit
 const APPS=[
   {id:'doklady',   name:'Doklady',   full:'Hlídač dokladů',      icon:'🗂️', path:'doklady.html',    prefix:'doklady.',    backupKey:'doklady.lastBackup'},
   {id:'predplatne',name:'Platby',    full:'Předplatné a platby', icon:'💳', path:'predplatne.html', prefix:'predplatne.', backupKey:'predplatne.lastBackup'},
   {id:'vyroci',    name:'Výročí',    full:'Výročí a svátky',     icon:'🎂', path:'vyroci.html',     prefix:'vyroci.'},
+  {id:'cviceni',   name:'Cvičení',   full:'Cvičení a tréninky',  icon:'🏋️', path:'cviceni.html',    prefix:'cviceni.'},
   {id:'bilkoviny', name:'Bílkoviny', full:'Cena bílkovin',       icon:'🥩', path:'bilkoviny.html',  prefix:'bilkoviny.'},
   {id:'vareni',    name:'Vaření',    full:'Vaření a recepty',    icon:'🍳', path:'vareni.html',     prefix:'vareni.'},
   {id:'hlidac',    name:'Hlídač',    full:'Hlídač stránek',      icon:'🔔', path:'hlidac.html',     prefix:'hlidac.'},
@@ -422,8 +423,9 @@ const FIELD_L={name:'název',title:'název',expiryDate:'platnost',docNumber:'č�
   buy:'co koupit',guide:'návod',warnDays:'upozornění',icon:'ikona',steps:'kroky',table:'tabulka',text:'text',pinned:'oblíbené',
   ingredients:'suroviny',tags:'štítky',servings:'porce',time:'doba přípravy',source:'zdroj',rice:'rýže',cooked:'historie vaření',
   month:'měsíc',day:'den',year:'rok',repeat:'opakování',gifts:'nápady na dárek',
+  exercises:'cviky',logs:'záznamy vah',reps:'opakování',restLabel:'pauza',variants:'varianty',subtitle:'zaměření',
   plate:'SPZ',tires:'pneumatiky',washer:'ostřikovače',km:'km',date:'datum'};
-const LIST_L={fuel:'tankování',odo:'zápisy km',tasks:'úkoly',history:'záznamy v historii',priceHistory:'záznamy cen',hist:'záznamy cen',cooked:'záznamy vaření',gifts:'nápady na dárek'};
+const LIST_L={fuel:'tankování',odo:'zápisy km',tasks:'úkoly',history:'záznamy v historii',priceHistory:'záznamy cen',hist:'záznamy cen',cooked:'záznamy vaření',gifts:'nápady na dárek',exercises:'cviky',logs:'záznamy vah'};
 const IGNORE_F=new Set(['id','updated','createdAt']);
 const itemLabel=(x,k)=>String(x.name||x.title||x.label||'položka')+(x.person?` (${x.person})`:'')+(k==='vareni.shop.v1'?' (nákup)':'');
 function parseArr(v){try{const a=JSON.parse(v||'null');return Array.isArray(a)&&a.every(x=>x&&typeof x==='object'&&x.id!=null)?a:null;}catch(e){return null;}}

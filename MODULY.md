@@ -14,6 +14,7 @@ index.html        ← hlavní aplikace (navigace, „Co hoří“, společná z�
 doklady.html      ← Hlídač dokladů
 predplatne.html   ← Předplatné a platby
 vyroci.html       ← Výročí a svátky (narozeniny, svátky, výročí a nápady na dárky)
+cviceni.html      ← Cvičení (tréninkové plány A/B, záznam vah, pauzy a historie)
 bilkoviny.html    ← Cena bílkovin
 meny.html         ← Měny a směnárna
 auto.html         ← Auto (servis, pneu, tankování)
@@ -100,7 +101,7 @@ Na mobilu se do spodní lišty vejde Přehled + 3 aplikace, ostatní jsou pod �
    `name` = krátký popisek do navigace (na mobilu max. ~9 znaků).
    Nová aplikace je viditelná automaticky; uživatel ji může skrýt.
 2. **`sw.js`** – do `ASSETS` přidat `'./auto.html'` a zvýšit verzi
-   (teď `'lifeadmin-v12'` → příště `'lifeadmin-v13'`).
+   (teď `'lifeadmin-v13'` → příště `'lifeadmin-v14'`).
 3. **Nahrát** nový soubor + upravené `index.html` a `sw.js`.
 
 Data stávajících aplikací se tím nijak nezmění.
