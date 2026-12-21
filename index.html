@@ -138,7 +138,7 @@ h2.sec{font-size:20px;margin:22px 0 8px}
 // =====================================================================
 //  REGISTR APLIKACÍ – novou aplikaci přidáš sem (viz MODULY.md)
 // =====================================================================
-const VERSION='2026.12.15';   // verze hlavní aplikace – při každé úpravě změnit
+const VERSION='2026.12.21';   // verze hlavní aplikace – při každé úpravě změnit
 const APPS=[
   {id:'doklady',   name:'Doklady',   full:'Hlídač dokladů',      icon:'🗂️', path:'doklady.html',    prefix:'doklady.',    backupKey:'doklady.lastBackup'},
   {id:'predplatne',name:'Platby',    full:'Předplatné a platby', icon:'💳', path:'predplatne.html', prefix:'predplatne.', backupKey:'predplatne.lastBackup'},
@@ -365,8 +365,12 @@ $('home').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.ta
 // Aplikace hlásí změnu souhrnu (vložené přes postMessage, ostatní záložky přes storage event)
 window.addEventListener('message',e=>{if(e.origin!==location.origin&&!(location.origin==='null'&&e.origin==='null'))return;
   if(e.data&&e.data.type==='lifeadmin:summary'&&view==='home')renderHome();else if(e.data&&e.data.type==='lifeadmin:summary')updateDots();
-  // jedna aplikace změnila data jiné (např. Údržba převzala filtry z Dokladů) → tu druhou znovu načíst
-  if(e.data&&e.data.type==='lifeadmin:reload'&&frames[e.data.id])try{frames[e.data.id].contentWindow.location.reload();}catch(err){}});
+  // jedna aplikace změnila data jiné (např. Údržba převzala filtry z Dokladů) → tu druhou znovu načíst (i při líném načítání)
+  if(e.data&&e.data.type==='lifeadmin:reload'){
+    const id=e.data.id,a=appOf(id);
+    if(frames[id])try{frames[id].contentWindow.location.reload();}catch(err){}
+    else if(a){try{localStorage.removeItem('lifeadmin.summary.'+id)}catch(err){}if(isVisible(id))ensureFrame(a);if(view==='home')renderHome();else updateDots();}
+  }});
 window.addEventListener('storage',e=>{if(e.key&&e.key.startsWith('lifeadmin.summary.')){view==='home'?renderHome():updateDots();}});
 function updateDots(){
   for(const a of visibleApps()){const d=$('dot-'+a.id),n=redCount(a.id);if(d){d.hidden=!n;d.textContent=n;}}
@@ -435,7 +439,11 @@ function fieldChanges(o,n){
     const a=JSON.stringify(o[f]??null),b=JSON.stringify(n[f]??null);if(a===b)continue;
     if(Array.isArray(o[f])||Array.isArray(n[f])){
       const la=(o[f]||[]).length,lb=(n[f]||[]).length,L=LIST_L[f]||FIELD_L[f]||'seznam';
-      if(lb<la)out.push({t:`ubude ${L}: ${la-lb}`,loss:true});else if(lb>la)out.push({t:`${L} +${lb-la}`});else out.push({t:L});
+      if(lb<la)out.push({t:`ubude ${L}: ${la-lb}`,loss:true});else if(lb>la)out.push({t:`${L} +${lb-la}`});else if(f!=='exercises')out.push({t:L});
+      if(f==='exercises'){
+        const lga=(o[f]||[]).reduce((s,e)=>s+((e&&e.logs)||[]).length,0),lgb=(n[f]||[]).reduce((s,e)=>s+((e&&e.logs)||[]).length,0);
+        if(lgb<lga)out.push({t:`ubude záznamy vah: ${lga-lgb}`,loss:true});else if(lgb>lga)out.push({t:`záznamy vah +${lgb-lga}`});else if(la===lb)out.push({t:L});
+      }
     }else out.push({t:FIELD_L[f]||'další údaje'});
   }
   const seen=new Set();return out.filter(c=>!seen.has(c.t)&&seen.add(c.t));

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Měny a směnárna</title>
+<link rel="icon" type="image/png" href="icon-192.png">
 <style>
 :root{--bg:#f5f5f2;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e2e1dc;--accent:#0369a1;--accent-bg:#e3f1fa;
 --orange:#b45309;--orange-bg:#fdf3e1;--green:#2e7d32}
@@ -121,7 +122,7 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
 </div>
 
 <script>
-const APP_ID='meny',APP_VERSION='2026.11.07.3';
+const APP_ID='meny',APP_VERSION='2026.12.21';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const parseNum=v=>{const s=String(v??'').replace(/\s/g,'').replace(/ /g,'').replace(',','.');return s===''?NaN:Number(s);};
@@ -279,6 +280,12 @@ function publish(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)fetchRates(false);});
 window.addEventListener('online',()=>fetchRates(false));
+window.addEventListener('storage',e=>{
+  if(e.key===KEY_R){try{R=JSON.parse(e.newValue||'null');if(!R||!R.rates)R=null;}catch(x){R=null;}render();}
+  if(e.key===KEY_S){try{const s=JSON.parse(e.newValue||'null');if(s){S={...S,...s,spreads:{...S.spreads,...(s.spreads||{})}};
+    $('amtA').value=S.amount||'100';$('offer').value=S.offer||'';
+    [['pGood','good'],['pBank','bank'],['pTour','tour']].forEach(([id,k])=>$(id).value=String(S.spreads[k]).replace('.',','));}}catch(x){}render();}
+});
 
 $('amtA').value=S.amount||'100';$('offer').value=S.offer||'';
 render();

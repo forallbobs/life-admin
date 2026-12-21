@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vaření</title>
+<link rel="icon" type="image/png" href="icon-192.png">
 <style>
 :root{--bg:#f5f5f2;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e2e1dc;--accent:#a16207;--accent-bg:#fdf4dc;
 --green:#2e7d32;--green-bg:#e9f5ea;--orange:#b45309;--on-accent:#fff}
@@ -202,7 +203,7 @@ button.confirm{border-color:#c62828;color:#c62828}
 <div class="tbar" id="tbar" hidden role="status" aria-live="polite"><div class="tt"><div class="tl" id="tLabel"></div><div class="tc" id="tCount"></div></div><button id="tStop">Zrušit</button></div>
 
 <script>
-const APP_ID='vareni',APP_VERSION='2026.11.24';
+const APP_ID='vareni',APP_VERSION='2026.12.21';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const parseNum=v=>{const s=String(v??'').replace(/\s/g,'').replace(',','.');return s===''?NaN:Number(s);};

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Výročí, narozeniny a svátky</title>
+<link rel="icon" type="image/png" href="icon-192.png">
 <style>
 :root{--bg:#f5f5f2;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e2e1dc;--accent:#d97706;--accent-bg:#fef3c7;--on-accent:#fff;
 --red:#c62828;--red-bg:#fdecec;--orange:#b45309;--orange-bg:#fdf3e1;--green:#2e7d32;--green-bg:#e9f5ea;--gray-bg:#ececea}
@@ -145,7 +146,7 @@ label.check input{width:22px;height:22px;min-height:0;margin:0}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_ID='vyroci',APP_VERSION='2026.11.24';
+const APP_ID='vyroci',APP_VERSION='2026.12.21';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -279,8 +280,8 @@ function render(){
       const inM=items.filter(i=>i.month===m).sort((a,b)=>a.day-b.day||a.name.localeCompare(b.name,'cs'));
       h+=`<div class="mcard${m===curM?' now':''}"><h3>${MONTHS[m-1]} <span class="cnt">${inM.length||''}</span></h3>`;
       if(!inM.length)h+='<div class="hint" style="margin:0">–</div>';
-      else h+=inM.map(it=>{const T=TYPES[it.type],nx=nextOccurrence(it),nl=nthLabel(it,nx.nth);
-        return `<div class="mrow" data-edit="${esc(it.id)}" role="button" tabindex="0"><span class="md">${it.day}.</span><span class="mn">${T.icon} ${esc(it.name)}${nl?` <span class="tm">(${nl})</span>`:''}${it.gifts.length?' 🎁':''}</span></div>`;
+      else h+=inM.map(it=>{const T=TYPES[it.type],nx=nextOccurrence(it),nl=nthLabel(it,nx.nth),yrTag=!it.repeat&&it.year?` (${it.year})`:'';
+        return `<div class="mrow" data-edit="${esc(it.id)}" role="button" tabindex="0"><span class="md">${it.day}.</span><span class="mn">${T.icon} ${esc(it.name)}${yrTag?`<span class="tm">${yrTag}</span>`:''}${nl?` <span class="tm">(${nl})</span>`:''}${it.gifts.length?' 🎁':''}</span></div>`;
       }).join('');
       h+='</div>';
     }
@@ -382,14 +383,15 @@ function itemForm(it,defType){
       const day=Math.round(Number($('iDay').value)),month=Math.round(Number($('iMonth').value));
       const maxD=new Date(2024,month,0).getDate();
       if(!(day>=1&&day<=maxD))return err('eDate',`V měsíci ${MONTHS[month-1]} je nejvýš ${maxD} dní.`);
-      const yrRaw=$('iYear').value.trim(),year=yrRaw?Math.round(Number(yrRaw)):null;
+      const yrRaw=$('iYear').value.trim(),year=yrRaw?Math.round(Number(yrRaw)):null,rep=$('iRepeat').checked;
       if(yrRaw&&!(year>=1900&&year<=2100))return err('eDate','Zadej platný rok (1900–2100), nebo pole nech prázdné.');
+      if(!rep&&!year)return err('eDate','U jednorázové události (bez každoročního opakování) vyplň i rok.');
       syncGifts();
       const extra=$('gNew')?$('gNew').value.trim():'';
       if(extra)giftsWork.push({text:extra,done:false});
       const gifts=giftsWork.map(g=>({text:g.text.trim(),done:!!g.done})).filter(g=>g.text);
       const wRaw=$('iWarn').value.trim(),warnDays=wRaw!==''&&Number(wRaw)>=0?Math.round(Number(wRaw)):null;
-      const d={type:$('iType').value,name,month,day,year,repeat:$('iRepeat').checked,warnDays,gifts,note:$('iNote').value.trim()};
+      const d={type:$('iType').value,name,month,day,year,repeat:rep,warnDays,gifts,note:$('iNote').value.trim()};
       if(isNew)items.push(normItem({id:uid(),...d}));else Object.assign(it,normItem({...it,...d}));
       toast('Uloženo');
     },isNew?null:()=>{items=items.filter(x=>x.id!==it.id);});

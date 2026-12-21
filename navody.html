@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Návody</title>
+<link rel="icon" type="image/png" href="icon-192.png">
 <style>
 :root{--bg:#f5f5f2;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e2e1dc;--accent:#4f46e5;--accent-bg:#eef0fe;--on-accent:#fff;
 --red:#c62828;--red-bg:#fdecec;--orange:#b45309;--orange-bg:#fdf3e1;--green:#2e7d32;--green-bg:#e9f5ea;--gray-bg:#ececea}
@@ -128,7 +129,7 @@ label{display:block;font-size:15px;color:var(--muted);margin:12px 0 4px}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_ID='navody',APP_VERSION='2026.11.24';
+const APP_ID='navody',APP_VERSION='2026.12.21';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();

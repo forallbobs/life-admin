@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cvičení a tréninky</title>
+<link rel="icon" type="image/png" href="icon-192.png">
 <style>
 :root{--bg:#f5f5f2;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e2e1dc;--accent:#16a34a;--accent-bg:#e7f7ec;--on-accent:#fff;
 --red:#c62828;--red-bg:#fdecec;--orange:#b45309;--orange-bg:#fdf3e1;--blue:#1d4ed8;--blue-bg:#e8eefc;--gray-bg:#ececea}
@@ -171,7 +172,7 @@ label.check input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(
 </div>
 
 <script>
-const APP_ID='cviceni',APP_VERSION='2026.12.15';
+const APP_ID='cviceni',APP_VERSION='2026.12.21';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const plural=(n,a,b,c)=>n===1?a:(n>=2&&n<=4?b:c);
@@ -258,10 +259,13 @@ function loadPlans(){
 }
 let plans=loadPlans();
 let S={activePlan:plans[0]?plans[0].id:'',view:'plan',session:{date:'',planId:'',done:[]}};
-try{const s=JSON.parse(store.get(KEY_SET)||'null');if(s&&typeof s==='object'){
-  S.activePlan=s.activePlan||S.activePlan;S.view=s.view==='history'?'history':'plan';
-  if(s.session&&typeof s.session==='object')S.session={date:String(s.session.date||''),planId:String(s.session.planId||''),done:Array.isArray(s.session.done)?s.session.done:[]};
-}}catch(e){}
+function loadS(){
+  try{const s=JSON.parse(store.get(KEY_SET)||'null');if(s&&typeof s==='object'){
+    S.activePlan=s.activePlan||S.activePlan;S.view=s.view==='history'?'history':'plan';
+    if(s.session&&typeof s.session==='object')S.session={date:String(s.session.date||''),planId:String(s.session.planId||''),done:Array.isArray(s.session.done)?s.session.done:[]};
+  }}catch(e){}
+}
+loadS();
 if(!store.get(KEY))store.set(KEY,JSON.stringify(plans));
 const save=()=>store.set(KEY,JSON.stringify(plans));
 const saveS=()=>store.set(KEY_SET,JSON.stringify(S));
@@ -399,14 +403,14 @@ function openModal(title,body,onSave,onDelete){
   $('overlay').classList.add('open');mArmed=false;setTimeout(()=>{mSnap=snapM();},0);
 }
 function closeModal(){$('overlay').classList.remove('open');clearTimeout(delT);mArmed=false;if(pendingReload){pendingReload=false;setTimeout(reloadData,0);}}
-function reloadData(){plans=loadPlans();render();}
+function reloadData(){plans=loadPlans();loadS();render();}
 function requestClose(){
   if(!$('overlay').classList.contains('open'))return;
   if(!mSave||snapM()===mSnap||mArmed){closeModal();return;}
   mArmed=true;clearTimeout(mArmT);mArmT=setTimeout(()=>mArmed=false,4000);
   toast('Máš neuložené změny. Zavři znovu pro zahození, nebo dej Uložit.');
 }
-window.addEventListener('storage',e=>{if(e.key!==KEY)return;if($('overlay').classList.contains('open'))pendingReload=true;else reloadData();});
+window.addEventListener('storage',e=>{if(e.key!==KEY&&e.key!==KEY_SET)return;if($('overlay').classList.contains('open'))pendingReload=true;else reloadData();});
 $('mCancel').onclick=()=>requestClose();
 $('overlay').addEventListener('click',e=>{
   if(e.target.id==='overlay')requestClose();
@@ -574,7 +578,10 @@ function setMenu(open){$('menu').hidden=!open;$('btnMenu').setAttribute('aria-ex
 $('btnMenu').addEventListener('click',e=>{e.stopPropagation();setMenu($('menu').hidden);});
 $('btnAdd').onclick=()=>{const p=curPlan();if(p){S.view='plan';exForm(p,null);}};
 $('btnFab').onclick=()=>{const p=curPlan();if(p){S.view='plan';exForm(p,null);}};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('menu').hidden)setMenu(false);else requestClose();}});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(!$('menu').hidden)setMenu(false);else requestClose();return;}
+  if(e.key==='Enter'&&$('overlay').classList.contains('open')&&mSave&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){e.preventDefault();$('mSave').click();}
+});
 let toastT;
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3200);}
 
