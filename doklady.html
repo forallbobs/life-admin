@@ -318,7 +318,7 @@ function render(){
   publishSummary(rows,c);
 }
 // ===== Souhrn pro Life Admin (hlavní aplikace ho čte a ukazuje na společném přehledu) =====
-const APP_VERSION='2026.11.24';   // ← při každé úpravě změnit
+const APP_VERSION='2026.12.22';   // ← při každé úpravě změnit
 const EMBED=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 $('menuVer').textContent='Hlídač dokladů · verze '+APP_VERSION;
 if(EMBED){document.body.classList.add('embedded');document.querySelector('.top>div').appendChild($('summary'));}  // souhrn na řádek s menu
@@ -422,7 +422,7 @@ $('fRecur').addEventListener('change',()=>{
 $('fRecurN').addEventListener('input',()=>{recurTouched=true;$('errRecur').textContent='';});
 $('fRecurU').addEventListener('change',()=>recurTouched=true);
 $('fDate').addEventListener('input',()=>$('errDate').textContent='');
-$('btnCancel').onclick=closeForm;
+$('btnCancel').onclick=()=>requestClose();
 $('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')requestClose();});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(!$('menu').hidden){setMenu(false);return;}requestClose();return;}
@@ -437,6 +437,7 @@ $('menu').addEventListener('click',e=>{if(e.target.closest('button'))setMenu(fal
 $('btnFab').onclick=()=>openForm();
 
 $('btnDel').onclick=()=>{
+  if(pendingReload){toast('Data se mezitím změnila v jiném okně. Zavři formulář a otevři ho znovu.');return;}
   const b=$('btnDel');
   if(b.classList.contains('confirm')){items=items.filter(i=>i.id!==editingId);save();closeForm();render();toast('Smazáno');}
   else{b.classList.add('confirm');b.textContent='Opravdu smazat?';clearTimeout(delTimer);delTimer=setTimeout(resetDel,4000);}
@@ -447,6 +448,7 @@ $('btnIcs').onclick=()=>{
 };
 
 $('btnSave').onclick=()=>{
+  if(pendingReload){toast('Data se mezitím změnila v jiném okně. Opiš si úpravy, zavři formulář a otevři ho znovu.');return;}
   const date=$('fDate').value;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){$('errDate').textContent='Zadej datum, do kdy doklad platí.';$('fDate').focus();return;}
   const type=$('fType').value;

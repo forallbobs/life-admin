@@ -203,7 +203,7 @@ button.confirm{border-color:#c62828;color:#c62828}
 <div class="tbar" id="tbar" hidden role="status" aria-live="polite"><div class="tt"><div class="tl" id="tLabel"></div><div class="tc" id="tCount"></div></div><button id="tStop">Zrušit</button></div>
 
 <script>
-const APP_ID='vareni',APP_VERSION='2026.12.21';
+const APP_ID='vareni',APP_VERSION='2026.12.22';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const parseNum=v=>{const s=String(v??'').replace(/\s/g,'').replace(',','.');return s===''?NaN:Number(s);};
@@ -222,7 +222,7 @@ const RATIO=1.5;   // 1 g rýže : 1,5 ml vody
 
 const KEY='vareni.settings.v1';
 let S={type:'side',mode:'persons',persons:4,rice:'',water:'',leaky:false,pp:{}};
-try{const s=JSON.parse(store.get(KEY)||'null');if(s)S={...S,...s,pp:{...(s.pp||{})}};}catch(e){}
+{const raw=store.get(KEY);if(raw)try{const s=JSON.parse(raw);if(s&&typeof s==='object')S={...S,...s,pp:{...(s.pp||{})}};}catch(e){store.set('lifeadmin.corrupt.vareni.settings',raw);}}
 if(!TYPES.some(t=>t.id===S.type))S.type='side';
 const save=()=>store.set(KEY,JSON.stringify(S));
 const typ=()=>TYPES.find(t=>t.id===S.type);
@@ -458,7 +458,7 @@ function loadMeals(){
   return arr.map(normMeal).filter(Boolean);
 }
 let meals=loadMeals();
-let shop=[];try{const s=JSON.parse(store.get(SHOPKEY)||'[]');if(Array.isArray(s))shop=s.filter(x=>x&&x.id&&Array.isArray(x.lines));}catch(e){}
+let shop=[];{const raw=store.get(SHOPKEY);if(raw)try{const s=JSON.parse(raw);if(Array.isArray(s))shop=s.filter(x=>x&&x.id&&Array.isArray(x.lines));}catch(e){store.set('lifeadmin.corrupt.vareni.shop',raw);}}
 const saveMeals=()=>{store.set(MKEY,JSON.stringify(meals));publish();};
 const saveShop=()=>store.set(SHOPKEY,JSON.stringify(shop));
 const mealById=id=>meals.find(m=>m.id===id);
@@ -520,18 +520,18 @@ function renderMeals(){
   $('mealList').innerHTML=list.map(m=>{
     const l=lastCooked(m),t=today(),done=l===isoD(t);
     const meta=[l?`naposledy ${ago(l)}`:'<span class="never">ještě nevařeno</span>',m.cooked.length?`${m.cooked.length}×`:'',m.time?`⏱️ ${m.time} min`:''].filter(Boolean).join(' · ');
-    return`<div class="mcard" data-open="${m.id}" role="button" tabindex="0"><div class="mi">${esc(m.icon)}</div><div class="mt"><b>${esc(m.name)}</b><div class="ms">${meta}</div>${m.tags.length?`<div>${m.tags.map(t=>`<span class="mtg">${esc(t)}</span>`).join('')}</div>`:''}</div>
-      <button class="cookbtn" data-cook="${m.id}" title="Zapsat, že jsem to dnes vařil"${done?' disabled':''}>${done?'✅ Dnes':'✅ Vařeno'}</button></div>`;
+    return`<div class="mcard" data-open="${esc(m.id)}" role="button" tabindex="0"><div class="mi">${esc(m.icon)}</div><div class="mt"><b>${esc(m.name)}</b><div class="ms">${meta}</div>${m.tags.length?`<div>${m.tags.map(t=>`<span class="mtg">${esc(t)}</span>`).join('')}</div>`:''}</div>
+      <button class="cookbtn" data-cook="${esc(m.id)}" title="Zapsat, že jsem to dnes vařil"${done?' disabled':''}>${done?'✅ Dnes':'✅ Vařeno'}</button></div>`;
   }).join('');
 }
 
 // ----- okno -----
-let mNoDirty=false,mSave=null,mSnap='',mArmed=false,mArmT,pendingReload=false;
+let mNoDirty=false,mReadOnly=false,mSave=null,mSnap='',mArmed=false,mArmT,pendingReload=false;
 const snapM=()=>[...$('mBody').querySelectorAll('input,select,textarea')].map(x=>x.type==='checkbox'?x.checked:x.value).join('\u0001');
 function openModal(title,body,onSave,opts={}){
   $('mTitle').textContent=title;$('mBody').innerHTML=body;mSave=onSave||null;
   $('mSave').hidden=!onSave;$('mSave').disabled=false;$('mSave').textContent=opts.saveLabel||'Uložit';$('mCancel').textContent=onSave?'Zrušit':'Zavřít';
-  $('mLeft').innerHTML=opts.left||'';mNoDirty=!!opts.noDirty;
+  $('mLeft').innerHTML=opts.left||'';mNoDirty=!!opts.noDirty;mReadOnly=!!opts.readOnly;
   $('overlay').classList.add('open');mArmed=false;mSnap=snapM();
   if(opts.focus)setTimeout(()=>{const f=$(opts.focus);if(f)f.focus();},60);
 }
@@ -545,7 +545,7 @@ function requestClose(){
 function reloadMeals(){meals=loadMeals();renderMeals();}
 $('mCancel').onclick=()=>requestClose();
 $('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')requestClose();});
-$('mSave').onclick=async()=>{if(!mSave)return;const r=await mSave();if(r!==false)closeModal();};
+$('mSave').onclick=async()=>{if(!mSave)return;if(pendingReload&&!mReadOnly){toast('Data se mezitím změnila v jiném okně. Opiš si úpravy, zavři formulář a otevři ho znovu.');return;}const r=await mSave();if(r!==false)closeModal();};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')requestClose();
   if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('mcard')){e.preventDefault();openDetail(e.target.dataset.open);}});
 window.addEventListener('storage',e=>{
@@ -594,7 +594,7 @@ $('mBody').addEventListener('click',e=>{
   const m=detailId&&mealById(detailId);
   if(e.target.closest('[data-dcook]')){cookOpen=true;redrawDetail();setTimeout(()=>$('cNote')&&$('cNote').focus(),50);return;}
   if(e.target.closest('[data-dcookcancel]')){cookOpen=false;redrawDetail();return;}
-  if(e.target.closest('[data-dcooksave]')&&m){const d=$('cDate').value;if(!isISO(d)||d>isoD(today())){toast('Zadej datum (nejpozději dnes)');return;}
+  if(e.target.closest('[data-dcooksave]')&&m){if(pendingReload){toast('Data se mezitím změnila v jiném okně. Zavři okno a otevři ho znovu.');return;}const d=$('cDate').value;if(!isISO(d)||d>isoD(today())){toast('Zadej datum (nejpozději dnes)');return;}
     if(addCooked(m,d,$('cNote').value.trim())){cookOpen=false;redrawDetail();}return;}
   if(e.target.closest('[data-dedit]')&&m){editForm(m);return;}
   if(e.target.closest('[data-dtext]')&&m){shareText(m.name,recipeText(m,detailServ));return;}
@@ -607,6 +607,7 @@ $('mBody').addEventListener('click',e=>{
     closeModal();setTab('rice');render();window.scrollTo({top:0,behavior:'smooth'});toast(`🍚 Rýže pro ${detailServ} ${plural(detailServ,'osobu','osoby','osob')}`);return;}
   const hd=e.target.closest('[data-hdel]');
   if(hd&&m){
+    if(pendingReload){toast('Data se mezitím změnila v jiném okně. Zavři okno a otevři ho znovu.');return;}
     if(!hd.classList.contains('confirm')){hd.classList.add('confirm');hd.textContent='Opravdu?';setTimeout(()=>{if(hd.isConnected){hd.classList.remove('confirm');hd.textContent='🗑️';}},4000);return;}
     const c=m.cooked[Number(hd.dataset.hdel)];if(!c)return;
     m.cooked=m.cooked.filter(x=>x!==c);saveMeals();renderMeals();redrawDetail();
@@ -654,7 +655,9 @@ function editForm(m){
   },{focus:isNew?'fName':null,left:isNew?'':'<button id="btnDel">🗑️ Smazat jídlo</button>'});
 }
 $('mLeft').addEventListener('click',e=>{
-  if(e.target.id!=='btnDel')return;const m=detailId&&mealById(detailId);if(!m)return;
+  if(e.target.id!=='btnDel')return;
+  if(pendingReload){toast('Data se mezitím změnila v jiném okně. Zavři formulář a otevři ho znovu.');return;}
+  const m=detailId&&mealById(detailId);if(!m)return;
   if(!delArmed){delArmed=true;e.target.classList.add('confirm');e.target.textContent='Opravdu smazat?';return;}
   const idx=meals.indexOf(m);meals=meals.filter(x=>x!==m);saveMeals();closeModal();renderMeals();
   toast(`Smazáno: ${m.name}`,'↩️ Zpět',()=>{meals.splice(Math.min(idx,meals.length),0,m);saveMeals();renderMeals();});
@@ -673,7 +676,7 @@ function pickMeal(){
   const l=lastCooked(m);
   openModal('🎲 Tip na dnes',`<div class="pick"><div class="pi">${esc(m.icon)}</div><b>${esc(m.name)}</b>
     <div class="dmeta">${l?`naposledy ${ago(l)}`:'ještě jsi ho nevařil'}${m.time?` · ⏱️ ${m.time} min`:''}</div></div>
-    <div class="dbtns"><button class="primary" data-pick="${m.id}">Otevřít recept</button>${pool.length>1?'<button data-pick="again">🎲 Jiný tip</button>':''}</div>
+    <div class="dbtns"><button class="primary" data-pick="${esc(m.id)}">Otevřít recept</button>${pool.length>1?'<button data-pick="again">🎲 Jiný tip</button>':''}</div>
     <p class="hint" style="text-align:center">Vybírám z jídel, která jsi nevařil nejdéle${MS.tag?` (štítek „${esc(MS.tag)}“)`:''}.</p>`,null);
 }
 
@@ -750,7 +753,7 @@ function exportRecipes(){
       if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Recepty',text:`${pick.length} ${plural(pick.length,'recept','recepty','receptů')} z Life Adminu`});toast('📤 Odesláno');return;}}catch(e){if(e&&e.name==='AbortError')return;}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
     setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);toast(`💾 Uloženo: ${name} – pošli ho třeba e-mailem`);
-  },{saveLabel:'Sdílet (#)',noDirty:true});
+  },{saveLabel:'Sdílet (#)',noDirty:true,readOnly:true});
   $('mSave').dataset.lbl='Sdílet (#)';updSelN();
 }
 const normName=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();

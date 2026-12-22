@@ -146,7 +146,7 @@ label.check input{width:22px;height:22px;min-height:0;margin:0}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_ID='vyroci',APP_VERSION='2026.12.21';
+const APP_ID='vyroci',APP_VERSION='2026.12.22';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -216,7 +216,13 @@ function normItem(x){
     repeat:x.repeat!==false,warnDays:x.warnDays!=null&&x.warnDays!==''&&Number(x.warnDays)>=0?Math.round(Number(x.warnDays)):null,
     gifts,note:String(x.note||''),createdAt:typeof x.createdAt==='string'?x.createdAt:isoD(today())};
 }
-try{items=(JSON.parse(store.get(KEY)||'[]')||[]).map(normItem).filter(Boolean);}catch(e){items=[];}
+function loadItems(){
+  const raw=store.get(KEY);let arr=null;
+  try{arr=JSON.parse(raw||'[]');}catch(e){}
+  if(!Array.isArray(arr)){if(raw)store.set('lifeadmin.corrupt.vyroci',raw);return[];}
+  return arr.map(normItem).filter(Boolean);
+}
+items=loadItems();
 const save=()=>store.set(KEY,JSON.stringify(items));
 
 // ===== Výpočty =====
@@ -327,7 +333,7 @@ function openModal(title,body,onSave,onDelete){
   $('overlay').classList.add('open');mArmed=false;setTimeout(()=>{mSnap=snapM();},0);
 }
 function closeModal(){$('overlay').classList.remove('open');clearTimeout(delT);mArmed=false;if(pendingReload){pendingReload=false;setTimeout(reloadData,0);}}
-function reloadData(){try{items=(JSON.parse(store.get(KEY)||'[]')||[]).map(normItem).filter(Boolean);}catch(e){}render();}
+function reloadData(){items=loadItems();render();}
 function requestClose(){
   if(!$('overlay').classList.contains('open'))return;
   if(!mSave||snapM()===mSnap||mArmed){closeModal();return;}
@@ -338,10 +344,10 @@ window.addEventListener('storage',e=>{if(e.key!==KEY)return;if($('overlay').clas
 $('mCancel').onclick=()=>requestClose();
 $('overlay').addEventListener('click',e=>{
   if(e.target.id==='overlay')requestClose();
-  if(e.target.id==='mDel'){const b=e.target;if(b.classList.contains('confirm')){mDelete();closeModal();save();render();toast('Smazáno');}
+  if(e.target.id==='mDel'){if(pendingReload){toast('Data se mezitím změnila v jiném okně. Zavři formulář a otevři ho znovu.');return;}const b=e.target;if(b.classList.contains('confirm')){mDelete();closeModal();save();render();toast('Smazáno');}
     else{b.classList.add('confirm');b.textContent='Opravdu smazat?';delT=setTimeout(()=>{b.classList.remove('confirm');b.textContent='🗑️ Smazat';},4000);}}
 });
-$('mSave').onclick=()=>{if(mSave&&mSave()!==false){closeModal();save();render();}};
+$('mSave').onclick=()=>{if(pendingReload){toast('Data se mezitím změnila v jiném okně. Opiš si úpravy, zavři formulář a otevři ho znovu.');return;}if(mSave&&mSave()!==false){closeModal();save();render();}};
 const err=(id,msg)=>{const e=$(id);if(e)e.textContent=msg;return false;};
 
 function itemForm(it,defType){
@@ -427,9 +433,12 @@ function buildIcs(){
   const stamp=new Date().toISOString().replace(/[-:]/g,'').split('.')[0]+'Z';
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Vyroci//CS','CALSCALE:GREGORIAN','METHOD:PUBLISH'];let n=0;
   for(const it of items){
-    const T=TYPES[it.type],nx=nextOccurrence(it),end=new Date(nx.date.getFullYear(),nx.date.getMonth(),nx.date.getDate()+1);
+    const T=TYPES[it.type],nx=nextOccurrence(it);
+    let start=nx.date;
+    if(it.repeat&&it.month===2&&it.day===29){let ly=start.getFullYear();while(new Date(ly,1,29).getDate()!==29)ly++;start=new Date(ly,1,29);}
+    const end=new Date(start.getFullYear(),start.getMonth(),start.getDate()+1);
     const desc=[it.year?`Rok: ${it.year}`:'',it.gifts.length?`Nápady na dárek: ${it.gifts.map(g=>g.text).join(', ')}`:'',it.note].filter(Boolean).join('\n');
-    n++;L.push('BEGIN:VEVENT','UID:'+it.id+'@vyroci','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+ymd(nx.date),'DTEND;VALUE=DATE:'+ymd(end),
+    n++;L.push('BEGIN:VEVENT','UID:'+it.id+'@vyroci','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+ymd(start),'DTEND;VALUE=DATE:'+ymd(end),
       ...(it.repeat?['RRULE:FREQ=YEARLY']:[]),'SUMMARY:'+icsEsc(`${T.icon} ${it.name} (${T.label.toLowerCase()})`),'DESCRIPTION:'+icsEsc(desc),
       'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(`${T.icon} ${it.name}`),'TRIGGER:-P'+Math.max(1,warnOf(it))+'D','END:VALARM','END:VEVENT');
   }

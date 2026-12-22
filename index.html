@@ -138,7 +138,7 @@ h2.sec{font-size:20px;margin:22px 0 8px}
 // =====================================================================
 //  REGISTR APLIKACÍ – novou aplikaci přidáš sem (viz MODULY.md)
 // =====================================================================
-const VERSION='2026.12.21';   // verze hlavní aplikace – při každé úpravě změnit
+const VERSION='2026.12.22';   // verze hlavní aplikace – při každé úpravě změnit
 const APPS=[
   {id:'doklady',   name:'Doklady',   full:'Hlídač dokladů',      icon:'🗂️', path:'doklady.html',    prefix:'doklady.',    backupKey:'doklady.lastBackup'},
   {id:'predplatne',name:'Platby',    full:'Předplatné a platby', icon:'💳', path:'predplatne.html', prefix:'predplatne.', backupKey:'predplatne.lastBackup'},
@@ -387,9 +387,17 @@ const ownKey=k=>APPS.some(a=>k.startsWith(a.prefix))&&!k.endsWith('.poskozeno')&
 function exportAll(){
   const d=isoD(today()),data={};
   for(const a of APPS)if(a.backupKey)store.set(a.backupKey,d);   // ať aplikace nehlásí „nemáš zálohu“
-  for(const k of storageKeys())if(k&&ownKey(k))data[k]=store.get(k);
+  for(const k of storageKeys()){
+    if(!k)continue;
+    if(k.startsWith('lifeadmin.corrupt.')){data[k]=store.get(k);continue;}
+    if(!ownKey(k))continue;
+    const v=store.get(k);let ok=true;
+    if(/\.v\d+$/.test(k))try{JSON.parse(v);}catch(e){ok=false;}
+    data[ok?k:'lifeadmin.corrupt.'+k]=v;
+  }
   if(!Object.keys(data).length){toast('Zatím není co zálohovat.');return;}
-  if(store.get(KEY_SET))data[KEY_SET]=store.get(KEY_SET);   // které aplikace jsou vidět a v jakém pořadí
+  const lsRaw=store.get(KEY_SET);
+  if(lsRaw){let ok=true;try{JSON.parse(lsRaw);}catch(e){ok=false;}data[ok?KEY_SET:'lifeadmin.corrupt.'+KEY_SET]=lsRaw;}   // které aplikace jsou vidět a v jakém pořadí
   download(`life-admin-zaloha-${d}.json`,JSON.stringify({app:'life-admin',version:1,exportedAt:new Date().toISOString(),apps:APPS.map(a=>a.id),data},null,2),'application/json');
   store.set('lifeadmin.lastBackup',d);
   refreshFrames();renderHome();

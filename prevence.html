@@ -124,7 +124,7 @@ details.hbox summary{cursor:pointer;font-size:15px;color:var(--muted);padding:4p
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_ID='prevence',APP_VERSION='2026.12.21';
+const APP_ID='prevence',APP_VERSION='2026.12.22';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const plural=(n,a,b,c)=>n===1?a:(n>=2&&n<=4?b:c);
@@ -173,7 +173,13 @@ function normItem(x){
     lead:x.lead!=null&&x.lead!==''&&Number(x.lead)>=0?Math.round(Number(x.lead)):null,doctor:String(x.doctor||''),info:String(x.info||''),note:String(x.note||''),
     history:Array.isArray(x.history)?x.history.filter(isISO).slice(-30):[],createdAt:isISO(x.createdAt)?x.createdAt:isoD(today())};
 }
-try{items=(JSON.parse(store.get(KEY)||'[]')||[]).map(normItem).filter(Boolean);}catch(e){items=[];}
+function loadItems(){
+  const raw=store.get(KEY);let arr=null;
+  try{arr=JSON.parse(raw||'[]');}catch(e){}
+  if(!Array.isArray(arr)){if(raw)store.set('lifeadmin.corrupt.prevence',raw);return[];}
+  return arr.map(normItem).filter(Boolean);
+}
+items=loadItems();
 const save=()=>store.set(KEY,JSON.stringify(items));
 
 // ===== Výpočty =====
@@ -238,7 +244,7 @@ function openModal(title,body,onSave,onDelete){
   $('overlay').classList.add('open');mArmed=false;setTimeout(()=>{mSnap=snapM();},0);
 }
 function closeModal(){$('overlay').classList.remove('open');clearTimeout(delT);mArmed=false;if(pendingReload){pendingReload=false;setTimeout(reloadData,0);}}
-function reloadData(){try{items=(JSON.parse(store.get(KEY)||'[]')||[]).map(normItem).filter(Boolean);}catch(e){}render();}
+function reloadData(){items=loadItems();render();}
 // ===== Neuložené změny ve formuláři + změny z jiného okna =====
 let mSnap='',mArmed=false,mArmT,pendingReload=false;
 const snapM=()=>[...$('mBody').querySelectorAll('input,select,textarea')].map(x=>x.type==='checkbox'||x.type==='radio'?x.checked:x.value).join('\u0001');
@@ -253,9 +259,9 @@ window.addEventListener('storage',e=>{if(e.key!==KEY)return;if($('overlay').clas
 
 $('mCancel').onclick=()=>requestClose();
 $('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')requestClose();
-  if(e.target.id==='mDel'){const b=e.target;if(b.classList.contains('confirm')){mDelete();closeModal();save();render();toast('Smazáno');}
+  if(e.target.id==='mDel'){if(pendingReload){toast('Data se mezitím změnila v jiném okně. Zavři formulář a otevři ho znovu.');return;}const b=e.target;if(b.classList.contains('confirm')){mDelete();closeModal();save();render();toast('Smazáno');}
     else{b.classList.add('confirm');b.textContent='Opravdu smazat?';delT=setTimeout(()=>{b.classList.remove('confirm');b.textContent='🗑️ Smazat';},4000);}}});
-$('mSave').onclick=()=>{if(mSave&&mSave()!==false){closeModal();save();render();}};
+$('mSave').onclick=()=>{if(pendingReload){toast('Data se mezitím změnila v jiném okně. Opiš si úpravy, zavři formulář a otevři ho znovu.');return;}if(mSave&&mSave()!==false){closeModal();save();render();}};
 const err=(id,msg)=>{const e=$(id);if(e)e.textContent=msg;return false;};
 function peopleList(){return[...new Set(items.map(i=>i.person.trim()).filter(Boolean))];}
 

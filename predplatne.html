@@ -446,9 +446,17 @@ function normItem(x){
     usesPerMonth:Number(x.usesPerMonth)>0?Number(x.usesPerMonth):null,manualPay:!!x.manualPay,paidThrough:isISO(x.paidThrough)?x.paidThrough:null
   };
 }
-let items=[],settings=normSettings(null);
-try{items=(JSON.parse(store.get(KEY)||'[]')||[]).map(normItem).filter(Boolean)}catch(e){items=[]}
-try{const s=store.get(KEY_SET);settings=normSettings(s?JSON.parse(s):null)}catch(e){settings=normSettings(null)}
+function loadItems(){
+  const raw=store.get(KEY);let arr=null;
+  try{arr=JSON.parse(raw||'[]');}catch(e){}
+  if(!Array.isArray(arr)){if(raw)store.set('lifeadmin.corrupt.predplatne',raw);return[];}
+  return arr.map(normItem).filter(Boolean);
+}
+function loadSettings(){
+  const raw=store.get(KEY_SET);if(!raw)return normSettings(null);
+  try{return normSettings(JSON.parse(raw));}catch(e){store.set('lifeadmin.corrupt.predplatne.settings',raw);return normSettings(null);}
+}
+let items=loadItems(),settings=loadSettings();
 const save=()=>store.set(KEY,JSON.stringify(items));
 const saveSettings=()=>store.set(KEY_SET,JSON.stringify(settings));
 
@@ -656,7 +664,7 @@ function render(){
   publishSummary(T,alerts);
 }
 // ===== Souhrn pro Life Admin (hlavní aplikace ho čte a ukazuje na společném přehledu) =====
-const APP_VERSION='2026.11.24';   // ← při každé úpravě změnit
+const APP_VERSION='2026.12.22';   // ← při každé úpravě změnit
 const EMBED=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 $('menuVer').textContent='Předplatné a platby · verze '+APP_VERSION;
 if(EMBED){document.body.classList.add('embedded');document.querySelector('.top>div').appendChild($('tabs'));}  // Přehled/Statistiky na řádek s menu
@@ -994,11 +1002,7 @@ function openForm(it,quick){
 function closeForm(){$('overlay').classList.remove('open');resetDel();closeArmed=false;clearTimeout(closeArmT);if(pendingReload){pendingReload=false;setTimeout(reloadData,0);}}
 // jiné okno / záložka změnila platby → načíst znovu, při otevřeném formuláři až po zavření
 let pendingReload=false;
-function reloadData(){
-  try{items=(JSON.parse(store.get(KEY)||'[]')||[]).map(normItem).filter(Boolean);}catch(e){}
-  try{const s=store.get(KEY_SET);if(s)settings=normSettings(JSON.parse(s));}catch(e){}
-  render();
-}
+function reloadData(){items=loadItems();settings=loadSettings();render();}
 const anyOpen=()=>$('overlay').classList.contains('open')||$('setOverlay').classList.contains('open');
 window.addEventListener('storage',e=>{if(e.key!==KEY&&e.key!==KEY_SET)return;if(anyOpen())pendingReload=true;else reloadData();});
 function requestClose(){
@@ -1022,7 +1026,7 @@ $('fTrial').addEventListener('change',()=>{$('trialRow').style.display=$('fTrial
 $('fPrice').addEventListener('input',()=>$('errPrice').textContent='');
 $('fFirst').addEventListener('input',()=>$('errFirst').textContent='');
 $('fTrialEnd').addEventListener('input',()=>$('errTrial').textContent='');
-$('btnCancel').onclick=closeForm;
+$('btnCancel').onclick=()=>requestClose();
 $('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')requestClose();});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(!$('menu').hidden){setMenu(false);return;}requestClose();return;}
@@ -1037,12 +1041,14 @@ $('btnFab').onclick=()=>openForm();
 $('btnAdd').onclick=()=>openForm();
 
 $('btnDel').onclick=()=>{
+  if(pendingReload){toast('Data se mezitím změnila v jiném okně. Zavři formulář a otevři ho znovu.');return;}
   const b=$('btnDel');
   if(b.classList.contains('confirm')){items=items.filter(i=>i.id!==editingId);save();closeForm();render();toast('Smazáno');}
   else{b.classList.add('confirm');b.textContent='Opravdu smazat?';clearTimeout(delTimer);delTimer=setTimeout(resetDel,4000);}
 };
 
 $('btnSave').onclick=()=>{
+  if(pendingReload){toast('Data se mezitím změnila v jiném okně. Opiš si úpravy, zavři formulář a otevři ho znovu.');return;}
   clearErrs();
   const fail=(id,msg,focus)=>{$(id).textContent=msg;$(focus).focus();};
   const price=parseNum($('fPrice').value);
@@ -1129,6 +1135,7 @@ $('btnPrint').onclick=printOverview;
 $('sCancel').onclick=closeSettings;
 $('setOverlay').addEventListener('click',e=>{if(e.target.id==='setOverlay')closeSettings();});
 $('sSave').onclick=()=>{
+  if(pendingReload){toast('Data se mezitím změnila v jiném okně. Zavři nastavení a otevři ho znovu.');return;}
   const rates=readRates(),main=$('sMain').value,lim=parseNum($('sLimit').value),auto=$('sAuto').checked;
   const mainChanged=main!==settings.mainCurrency,autoOn=auto&&!settings.autoRates;
   const changed=JSON.stringify(rates)!==JSON.stringify(settings.rates)||mainChanged;
