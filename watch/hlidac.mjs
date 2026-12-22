@@ -56,7 +56,10 @@ function parseAmd(html) {
 async function telegram(text) {
   const tok = process.env.TG_TOKEN, chat = process.env.TG_CHAT;
   if (!tok || !chat || TEST_DIR) return;
-  try { await fetch(`https://api.telegram.org/bot${tok}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }) }); }
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${tok}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }) });
+    if (!r.ok) console.log('Telegram: chyba', r.status);
+  }
   catch (e) { console.log('Telegram:', e.message); }
 }
 const fmtCz = iso => { const [y, m, d] = iso.split('-').map(Number); return `${d}. ${m}. ${y}`; };
@@ -87,6 +90,8 @@ for (const [id, w] of Object.entries(WATCHES)) {
     const val = w.parse(await get(id, w.url));
     const isNew = prev.key !== val.key;
     out.items[id] = { ok: true, url: w.url, ...val, changedAt: isNew ? now : (prev.changedAt || now) };
+    const sig = o => JSON.stringify([o.from, o.to, o.latest, o.whql]);
+    if (prev.ok === false || sig(prev) !== sig(val)) changed = true;
     if (isNew) {
       changed = true;
       console.log(`${id}: ZMĚNA → ${val.key}`);
@@ -95,7 +100,7 @@ for (const [id, w] of Object.entries(WATCHES)) {
           if (isKaktusPast(val) || (prev.date === val.date && !val.from)) console.log('kaktus: dobíječka už proběhla – Telegram neposílám');
           else await telegram(`🌵 Kaktus dobíječka: ${fmtCz(val.date)}${val.from ? ` ${val.from}–${val.to || ''}` : ''}\n${w.url}`);
         }
-        if (id === 'amd') await telegram(`🖥️ Nový ovladač AMD pro RX 6600 XT (Windows 11): ${val.latest.version} (${val.latest.kind})\n${w.url}`);
+        if (id === 'amd' && vcmp(val.key, prev.key) > 0) await telegram(`🖥️ Nový ovladač AMD pro RX 6600 XT (Windows 11): ${val.latest.version} (${val.latest.kind})\n${w.url}`);
       }
     } else console.log(`${id}: beze změny (${val.key})`);
   } catch (e) {
