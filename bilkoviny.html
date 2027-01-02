@@ -37,10 +37,17 @@ label input{margin-top:4px;color:var(--text)}
 .rm{border:0;background:none;min-height:40px;padding:4px 10px;color:var(--muted);font-size:18px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{flex:1;border:0;border-radius:0;min-height:40px;padding:6px 8px;font-size:15px;background:none;color:var(--muted)}
+.seg button{flex:1;border:0;border-radius:0;min-height:40px;padding:6px 6px;font-size:14px;background:none;color:var(--muted);white-space:nowrap}
 .seg button.on{background:var(--accent-bg);color:var(--accent);font-weight:600}
-.res{border-top:1px solid var(--line);padding-top:8px;font-size:15px;color:var(--muted);min-height:48px}
+.qchips{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.qchips button{min-height:30px;padding:2px 9px;font-size:13px;border-radius:999px;background:var(--bg);color:var(--muted)}
+.qchips button.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
+.opt{font-size:13px;opacity:.85}
+.res{border-top:1px solid var(--line);padding-top:8px;font-size:15px;color:var(--muted);min-height:48px;display:flex;flex-direction:column;gap:2px}
 .res .big{font-size:22px;font-weight:700;color:var(--text)}
+.res b{color:var(--text)}
+.res .warn{color:var(--orange);font-size:14px;margin-top:2px}
+.best .b3{color:var(--orange);font-size:14px;margin-top:4px}
 .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:14px;font-weight:600;margin:2px 0}
 .badge.win{background:var(--green-bg);color:var(--green)}
 .badge.lose{background:var(--accent-bg);color:var(--accent)}
@@ -59,14 +66,15 @@ label input{margin-top:4px;color:var(--text)}
   <div class="list" id="list"></div>
   <div class="bar">
     <button id="btnAdd">+ Další produkt</button>
+    <button id="btnMeat">🥩 Porovnat mleté maso</button>
     <button id="btnClear">Vymazat vše</button>
   </div>
-  <p class="tip">💡 Bílkoviny najdeš na obalu v tabulce výživových hodnot – obvykle „na 100 g“. Pak přepni na <b>Na 100 g</b> a vyplň i hmotnost balení.</p>
+  <p class="tip">💡 U běžných potravin přepni na <b>Na 100 g</b> a opiš bílkoviny z tabulky na obalu. U mletého nebo mělněného masa přepni na <b>🥩 % tuku</b> – spočítám cenu za 1 g bílkoviny i skutečnou cenu za 1 kg masa bez tuku.</p>
   <div class="ver" id="ver"></div>
 </div>
 
 <script>
-const APP_ID='bilkoviny',APP_VERSION='2026.12.21';
+const APP_ID='bilkoviny',APP_VERSION='2027.01.02';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mem={};
@@ -75,12 +83,34 @@ const parseNum=v=>{const s=String(v??'').replace(/\s/g,'').replace(',','.');retu
 const kc=(v,dec=2)=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK',minimumFractionDigits:dec,maximumFractionDigits:dec}).format(v);
 const num=(v,dec=1)=>new Intl.NumberFormat('cs-CZ',{maximumFractionDigits:dec}).format(v);
 
-const blank=()=>({name:'',price:'',weight:'',protein:'',mode:'pack'});
+const WEIGHT_CHIPS=[[400,'400 g'],[500,'500 g'],[700,'700 g'],[1000,'1 kg']];
+const FAT_CHIPS=[5,10,15,20,30];
+// Čistá svalovina bez tuku má v syrovém stavu ~22,2 g bílkovin na 100 g (zbytek je ~77 % voda a ~1 % minerály)
+const estMeatProt=fat=>Math.round(22.2*(100-fat)/10)/10;
+
+const blank=(mode='pack')=>({name:'',price:'',weight:mode==='meat'?'500':'',protein:'',fat:'',meatProt:'',mode});
 let prods=[blank(),blank()];
 
-// Výpočet jednoho produktu: celkové bílkoviny v balení a cena za 1 g
+// Výpočet jednoho produktu: celkové bílkoviny v balení, cena za 1 g a u masa i cena za 1 kg bez tuku
 function calc(p){
-  const price=parseNum(p.price),weight=parseNum(p.weight),protein=parseNum(p.protein);
+  const price=parseNum(p.price),weight=parseNum(p.weight);
+  if(p.mode==='meat'){
+    const fat=parseNum(p.fat),mp=parseNum(p.meatProt);
+    if(!(price>0)||isNaN(fat))return null;
+    if(fat<0||fat>=95)return{need:'fat'};
+    if(!(weight>0))return{need:'weight'};
+    const estPer100=estMeatProt(fat);
+    const hasLabel=mp>0&&mp<=90;
+    const per100=hasLabel?mp:estPer100;
+    const total=per100*weight/100;
+    if(!(total>0))return null;
+    const fatG=weight*fat/100,leanG=weight-fatG;
+    const rawKg=price/weight*1000,leanKg=leanG>0?price/leanG*1000:null;
+    const fatPer20=fat/per100*20;
+    return{total,per100,cpg:price/total,isMeat:true,isEst:!hasLabel,estPer100,fat,fatG,leanG,rawKg,leanKg,fatPer20,
+      diluted:hasLabel&&mp<estPer100-1.5};
+  }
+  const protein=parseNum(p.protein);
   if(!(price>0)||!(protein>0))return null;
   let total;
   if(p.mode==='per100'){if(!(weight>0))return{need:'weight'};total=protein*weight/100;}
@@ -90,23 +120,61 @@ function calc(p){
   return{total,per100,cpg:price/total};
 }
 
+function meatProtPlaceholder(p){
+  const f=parseNum(p.fat);
+  return f>=0&&f<95?`odhad z tuku: ~${num(estMeatProt(f))} g (nebo opiš z obalu)`:'spočítá se z % tuku (nebo opiš z obalu)';
+}
+
 function renderList(){
-  $('list').innerHTML=prods.map((p,i)=>`
+  $('list').innerHTML=prods.map((p,i)=>{
+    const wN=parseNum(p.weight),fN=parseNum(p.fat);
+    const namePh=p.mode==='meat'?`Maso ${i+1} (např. Hovězí ${i===0?'5 %':'20 %'})`:`Produkt ${i+1} (např. tvaroh)`;
+    return `
     <div class="prod" data-i="${i}">
-      <div class="ph"><input data-f="name" value="${esc(p.name)}" placeholder="Produkt ${i+1} (např. tvaroh)" aria-label="Název produktu ${i+1}">
+      <div class="ph"><input data-f="name" value="${esc(p.name)}" placeholder="${namePh}" aria-label="Název produktu ${i+1}">
         ${prods.length>2?`<button class="rm" data-rm="${i}" aria-label="Odebrat produkt ${i+1}" title="Odebrat">✕</button>`:''}</div>
+      <div class="seg" role="group" aria-label="Způsob zadání">
+        <button type="button" data-mode="pack" class="${p.mode==='pack'?'on':''}">V balení</button>
+        <button type="button" data-mode="per100" class="${p.mode==='per100'?'on':''}">Na 100 g</button>
+        <button type="button" data-mode="meat" class="${p.mode==='meat'?'on':''}">🥩 % tuku</button>
+      </div>
       <div class="grid">
-        <label>Cena (Kč)<input data-f="price" inputmode="decimal" value="${esc(p.price)}" placeholder="např. 49,90"></label>
-        <label>Hmotnost balení (g)<input data-f="weight" inputmode="decimal" value="${esc(p.weight)}" placeholder="${p.mode==='per100'?'povinné':'nepovinné'}"></label>
+        <label>Cena (Kč)<input data-f="price" inputmode="decimal" value="${esc(p.price)}" placeholder="např. ${p.mode==='meat'?'139':'49,90'}"></label>
+        <div>
+          <label>Hmotnost (g)<input data-f="weight" inputmode="decimal" value="${esc(p.weight)}" placeholder="${p.mode==='pack'?'nepovinné':'např. 500'}"></label>
+          ${p.mode==='meat'?`<div class="qchips">${WEIGHT_CHIPS.map(([v,l])=>`<button type="button" data-w="${v}" class="${wN===v?'on':''}">${l}</button>`).join('')}</div>`:''}
+        </div>
       </div>
-      <div class="seg" role="group" aria-label="Jak je uvedeno množství bílkovin">
-        <button data-mode="pack" class="${p.mode==='pack'?'on':''}">Bílkoviny v balení</button>
-        <button data-mode="per100" class="${p.mode==='per100'?'on':''}">Na 100 g</button>
-      </div>
-      <label>${p.mode==='per100'?'Bílkovin na 100 g (g)':'Bílkovin v celém balení (g)'}<input data-f="protein" inputmode="decimal" value="${esc(p.protein)}" placeholder="např. ${p.mode==='per100'?'12':'42'}"></label>
+      ${p.mode==='meat'?`
+        <div>
+          <label>Obsah tuku (%)<input data-f="fat" inputmode="decimal" value="${esc(p.fat)}" placeholder="např. 5 nebo 30"></label>
+          <div class="qchips">${FAT_CHIPS.map(v=>`<button type="button" data-fat="${v}" class="${fN===v?'on':''}">${v} %</button>`).join('')}</div>
+        </div>
+        <label>Bílkovin na 100 g <span class="opt">(nepovinné – u mělněného opiš z etikety)</span>
+          <input data-f="meatProt" inputmode="decimal" value="${esc(p.meatProt)}" placeholder="${meatProtPlaceholder(p)}"></label>
+      `:`
+        <label>${p.mode==='per100'?'Bílkovin na 100 g (g)':'Bílkovin v celém balení (g)'}<input data-f="protein" inputmode="decimal" value="${esc(p.protein)}" placeholder="např. ${p.mode==='per100'?'12':'42'}"></label>
+      `}
       <div class="res" id="res${i}"></div>
-    </div>`).join('');
+    </div>`;}).join('');
   renderResults();
+}
+
+function syncCardHelpers(i){
+  const card=document.querySelector(`.prod[data-i="${i}"]`);if(!card)return;
+  const p=prods[i];if(p.mode!=='meat')return;
+  const wN=parseNum(p.weight),fN=parseNum(p.fat);
+  card.querySelectorAll('[data-w]').forEach(b=>b.classList.toggle('on',Number(b.dataset.w)===wN));
+  card.querySelectorAll('[data-fat]').forEach(b=>b.classList.toggle('on',Number(b.dataset.fat)===fN));
+  const mp=card.querySelector('[data-f="meatProt"]');if(mp)mp.placeholder=meatProtPlaceholder(p);
+}
+
+function prodLabel(i){
+  const p=prods[i],n=p.name.trim();
+  if(n)return n;
+  const f=parseNum(p.fat);
+  if(p.mode==='meat'&&f>=0&&f<95)return `Maso ${i+1} (${num(f)} % tuku)`;
+  return `Produkt ${i+1}`;
 }
 
 function renderResults(){
@@ -116,38 +184,81 @@ function renderResults(){
   prods.forEach((p,i)=>{
     const r=R[i],el=$('res'+i),card=el&&el.closest('.prod');if(!el)return;
     card.classList.toggle('win',!!best&&best.i===i);
-    if(!r){el.innerHTML='Vyplň cenu a bílkoviny.';return;}
-    if(r.need==='weight'){el.innerHTML='Doplň hmotnost balení – bez ní nejde spočítat, kolik bílkovin balení obsahuje.';return;}
+    if(!r){el.innerHTML=p.mode==='meat'?'Vyplň cenu a % tuku.':'Vyplň cenu a bílkoviny.';return;}
+    if(r.need==='fat'){el.innerHTML='Zadej reálný obsah tuku v % (0 až 90).';return;}
+    if(r.need==='weight'){el.innerHTML=p.mode==='meat'?'Doplň hmotnost balení (nebo klepni na 1 kg, pokud zadáváš cenu za kg).':'Doplň hmotnost balení – bez ní nejde spočítat, kolik bílkovin balení obsahuje.';return;}
     let badge='';
     if(best){
-      if(best.i===i){const second=valid.filter(x=>x.i!==i).reduce((a,b)=>b.r.cpg<a.r.cpg?b:a);badge=`<span class="badge win">🏆 Nejlevnější${valid.length===2?` – o ${num((1-r.cpg/second.r.cpg)*100,0)} % levnější`:''}</span>`;}
-      else badge=`<span class="badge lose">o ${num((r.cpg/best.r.cpg-1)*100,0)} % dražší</span>`;
+      if(best.i===i){const second=valid.filter(x=>x.i!==i).reduce((a,b)=>b.r.cpg<a.r.cpg?b:a);badge=`<div><span class="badge win">🏆 Nejlevnější${valid.length===2?` – o ${num((1-r.cpg/second.r.cpg)*100,0)} % výhodnější`:''}</span></div>`;}
+      else badge=`<div><span class="badge lose">o ${num((r.cpg/best.r.cpg-1)*100,0)} % dražší bílkovina</span></div>`;
     }
-    el.innerHTML=`${badge}<div><span class="big">${kc(r.cpg)}</span> za 1 g bílkoviny</div>
-      <div>${kc(r.cpg*20)} za 20 g (porce) · ${num(r.total)} g bílkovin v balení${r.per100!=null?` · ${num(r.per100)} g / 100 g`:''}</div>`;
+    if(r.isMeat){
+      el.innerHTML=`${badge}<div><span class="big">${kc(r.cpg)}</span> za 1 g bílkoviny</div>
+        <div><b>${kc(r.leanKg,0)} / kg</b> masa bez tuku <span>(v regálu ${kc(r.rawKg,0)} / kg)</span></div>
+        <div>V balení: <b>${num(r.leanG,0)} g bez tuku</b> + ${num(r.fatG,0)} g tuku</div>
+        <div>${r.isEst?'~':''}${num(r.total)} g bílkovin (${r.isEst?'odhad ~':''}${num(r.per100)} g / 100 g) · ${kc(r.cpg*20)} a ${num(r.fatPer20,1)} g tuku na 20g porci</div>
+        ${r.diluted?`<div class="warn">💧 Méně bílkovin než u čistého masa (~${num(r.estPer100)} g) – zřejmě přidaná voda nebo vláknina.</div>`:''}`;
+    }else{
+      el.innerHTML=`${badge}<div><span class="big">${kc(r.cpg)}</span> za 1 g bílkoviny</div>
+        <div>${kc(r.cpg*20)} za 20 g (porce) · ${num(r.total)} g bílkovin v balení${r.per100!=null?` · ${num(r.per100)} g / 100 g`:''}</div>`;
+    }
   });
   if(best){
-    const nm=i=>prods[i].name.trim()||`Produkt ${i+1}`;
     const worst=valid.reduce((a,b)=>b.r.cpg>a.r.cpg?b:a);
-    $('best').innerHTML=`<div class="best"><div class="b1">🏆 ${esc(nm(best.i))} – ${kc(best.r.cpg)} za 1 g bílkoviny</div>
-      <div class="b2">Oproti ${esc(nm(worst.i))} ušetříš ${kc((worst.r.cpg-best.r.cpg)*100,0)} na každých 100 g bílkovin.</div></div>`;
+    let b2=`Oproti ${esc(prodLabel(worst.i))} ušetříš ${kc((worst.r.cpg-best.r.cpg)*100,0)} na každých 100 g bílkovin.`;
+    let b3='';
+    if(best.r.isMeat&&worst.r.isMeat&&best.i!==worst.i){
+      if(best.r.rawKg>worst.r.rawKg){
+        b2+=` I když je v regálu na kilo dražší (${kc(best.r.rawKg,0)}/kg vs. ${kc(worst.r.rawKg,0)}/kg), platíš za maso místo tuku – <b>1 kg bez tuku vyjde na ${kc(best.r.leanKg,0)}</b> oproti ${kc(worst.r.leanKg,0)}.`;
+      }else if(best.r.leanKg!=null&&worst.r.leanKg!=null){
+        b2+=` 1 kg masa bez tuku vyjde na <b>${kc(best.r.leanKg,0)}</b> (u ${esc(prodLabel(worst.i))} na ${kc(worst.r.leanKg,0)}).`;
+      }
+      const leanest=valid.filter(x=>x.r.isMeat).reduce((a,b)=>b.r.fat<a.r.fat?b:a);
+      if(leanest.i!==best.i&&best.r.fat-leanest.r.fat>=5){
+        b3=`⚠️ Pozor: ${esc(prodLabel(best.i))} sice vychází levněji, ale v balení je ${num(best.r.fatG,0)} g tuku (${num(best.r.fatPer20,0)} g tuku na 20 g bílkovin oproti ${num(leanest.r.fatPer20,0)} g u ${esc(prodLabel(leanest.i))}), který se z velké části vypeče nebo přidá kalorie.`;
+      }
+    }
+    $('best').innerHTML=`<div class="best"><div class="b1">🏆 ${esc(prodLabel(best.i))} – ${kc(best.r.cpg)} za 1 g bílkoviny</div>
+      <div class="b2">${b2}</div>${b3?`<div class="b3">${b3}</div>`:''}</div>`;
   }else $('best').innerHTML='';
 }
 
 $('list').addEventListener('input',e=>{
   const f=e.target.dataset.f,card=e.target.closest('.prod');if(!f||!card)return;
-  prods[Number(card.dataset.i)][f]=e.target.value;
+  const i=Number(card.dataset.i);
+  prods[i][f]=e.target.value;
+  syncCardHelpers(i);
   renderResults();
 });
 $('list').addEventListener('click',e=>{
   const m=e.target.closest('[data-mode]');
-  if(m){const i=Number(m.closest('.prod').dataset.i);if(prods[i].mode!==m.dataset.mode){prods[i].mode=m.dataset.mode;renderList();
-    const inp=document.querySelector(`.prod[data-i="${i}"] [data-f="${m.dataset.mode==='per100'&&!prods[i].weight?'weight':'protein'}"]`);if(inp)inp.focus();}return;}
+  if(m){const i=Number(m.closest('.prod').dataset.i),nm=m.dataset.mode;if(prods[i].mode!==nm){
+    prods[i].mode=nm;if(nm==='meat'&&!prods[i].weight)prods[i].weight='500';
+    renderList();
+    const target=nm==='meat'?(!prods[i].price?'price':'fat'):(nm==='per100'&&!prods[i].weight?'weight':'protein');
+    const inp=document.querySelector(`.prod[data-i="${i}"] [data-f="${target}"]`);if(inp)inp.focus();}return;}
+  const wb=e.target.closest('[data-w]');
+  if(wb){const card=wb.closest('.prod'),i=Number(card.dataset.i);prods[i].weight=wb.dataset.w;
+    card.querySelector('[data-f="weight"]').value=wb.dataset.w;syncCardHelpers(i);renderResults();return;}
+  const fb=e.target.closest('[data-fat]');
+  if(fb){const card=fb.closest('.prod'),i=Number(card.dataset.i);prods[i].fat=fb.dataset.fat;
+    card.querySelector('[data-f="fat"]').value=fb.dataset.fat;syncCardHelpers(i);renderResults();
+    if(!prods[i].price){const pi=card.querySelector('[data-f="price"]');if(pi)pi.focus();}return;}
   const rm=e.target.closest('[data-rm]');
   if(rm){prods.splice(Number(rm.dataset.rm),1);renderList();}
 });
-$('btnAdd').onclick=()=>{prods.push(blank());renderList();const c=document.querySelector(`.prod[data-i="${prods.length-1}"] [data-f="name"]`);if(c){c.focus();c.scrollIntoView({block:'center',behavior:'smooth'});}};
-$('btnClear').onclick=()=>{prods=[blank(),blank()];renderList();};
+$('btnAdd').onclick=()=>{const m=prods.every(p=>p.mode==='meat')?'meat':'pack';prods.push(blank(m));renderList();const c=document.querySelector(`.prod[data-i="${prods.length-1}"] [data-f="name"]`);if(c){c.focus();c.scrollIntoView({block:'center',behavior:'smooth'});}};
+$('btnMeat').onclick=()=>{
+  const empty=prods.every(p=>!p.price&&!p.protein&&!p.fat&&!p.name);
+  if(empty){
+    prods=[{...blank('meat'),fat:'5'},{...blank('meat'),fat:'30'}];
+  }else{
+    prods.forEach(p=>{p.mode='meat';if(!p.weight)p.weight='500';});
+  }
+  renderList();
+  const pi=document.querySelector('.prod[data-i="0"] [data-f="price"]');if(pi)pi.focus();
+};
+$('btnClear').onclick=()=>{const m=prods.every(p=>p.mode==='meat')?'meat':'pack';prods=[blank(m),blank(m)];renderList();};
 
 // ===== Life Admin: vložený režim, verze, souhrn pro přehled =====
 const EMBED=(()=>{try{return window.self!==window.top}catch(e){return true}})();
