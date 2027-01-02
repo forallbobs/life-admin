@@ -25,6 +25,15 @@ button:hover{border-color:var(--muted)}
 input[type=text]{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px;font-size:20px;font-weight:600}
 input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .lbl{font-size:15px;color:var(--muted);margin:14px 0 6px}
+.rhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 12px}
+.rhead h2{margin:0}
+.rsw{min-width:250px}
+.rsw button{padding:6px 12px;min-height:38px;font-weight:500}
+.cchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.cchips button{min-height:36px;padding:4px 12px;font-size:15px;border-radius:999px;background:var(--bg)}
+.cchips button.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
+.warnbox{background:#fdf3e1;color:#92400e;border:1px solid #f59e0b;border-radius:10px;padding:8px 11px;font-size:15px;margin-top:10px}
+@media (prefers-color-scheme:dark){.warnbox{background:#3a2b12;color:#fbbf6a;border-color:#b45309}}
 .cols{display:grid;gap:14px}
 @media(min-width:900px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
@@ -167,16 +176,20 @@ button.confirm{border-color:#c62828;color:#c62828}
   </header>
   <div class="vtabs" role="tablist"><button role="tab" data-tab="rice">🍚 Rýže</button><button role="tab" data-tab="meals">📖 Moje jídla</button></div>
   <section id="secRice">
-  <h2>🍚 Rýže</h2>
+  <div class="rhead">
+    <h2 id="riceTitle">🍚 Rýžovar Sencor</h2>
+    <div class="seg rsw" id="cookerSw" role="group" aria-label="Kde vaříš rýži">
+      <button type="button" data-cooker="cooker">🍚 V rýžovaru</button>
+      <button type="button" data-cooker="pot">🍲 V hrnci</button>
+    </div>
+  </div>
   <div class="cols">
     <div class="card">
-      <div class="lbl" style="margin-top:0">Na co ji vaříš</div>
+      <div class="lbl" style="margin-top:0" id="typeLbl">Jakou rýži děláš</div>
       <div class="chips" id="types"></div>
       <div class="pp" id="ppRow"></div>
       <div class="lbl">Počítat podle</div>
-      <div class="seg" id="modes" role="group" aria-label="Počítat podle">
-        <button data-mode="persons">Počtu osob</button><button data-mode="rice">Rýže (g)</button><button data-mode="water">Vody (ml)</button>
-      </div>
+      <div class="seg" id="modes" role="group" aria-label="Počítat podle"></div>
       <div id="inputBox" style="margin-top:12px"></div>
       <label class="check" id="leakyRow"><input type="checkbox" id="leaky"><span>Poklička netěsní nebo má otvor na páru <span style="color:var(--muted)">(přidá trochu vody)</span></span></label>
     </div>
@@ -203,7 +216,7 @@ button.confirm{border-color:#c62828;color:#c62828}
 <div class="tbar" id="tbar" hidden role="status" aria-live="polite"><div class="tt"><div class="tl" id="tLabel"></div><div class="tc" id="tCount"></div></div><button id="tStop">Zrušit</button></div>
 
 <script>
-const APP_ID='vareni',APP_VERSION='2026.12.22';
+const APP_ID='vareni',APP_VERSION='2027.01.02';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const parseNum=v=>{const s=String(v??'').replace(/\s/g,'').replace(',','.');return s===''?NaN:Number(s);};
@@ -211,22 +224,39 @@ const nf=(v,d=0)=>new Intl.NumberFormat('cs-CZ',{maximumFractionDigits:d}).forma
 const mem={};
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return mem[k]??null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){mem[k]=v;saveWarn()}}};
 
-// Typy jídla – liší se dávkou na osobu (a rizoto i postupem)
+// Typy jídla v hrnci – liší se dávkou na osobu (a rizoto i postupem)
 const TYPES=[
   {id:'side', icon:'🍛',name:'Příloha',      pp:75, hint:'k masu, omáčce'},
   {id:'big',  icon:'🍽️',name:'Větší porce', pp:100,hint:'větší jedlíci, do krabičky'},
   {id:'fried',icon:'🥡',name:'Smažená rýže', pp:100,hint:'samostatné jídlo'},
   {id:'risotto',icon:'🧀',name:'Rizoto',     pp:100,hint:'arborio, s vývarem'},
 ];
-const RATIO=1.5;   // 1 g rýže : 1,5 ml vody
+// Režimy rýže pro rýžovar Sencor SRM 2000WH (poměry v odměrkách rýže : vody)
+const RC_TYPES=[
+  {id:'jasmine',icon:'🌸',name:'Jasmínová – klasická', pp:75, cupRatio:1.25,maxCups:3,prog:'Quick Cook',progTime:'0:35',hint:'1 : 1,25 odměrky · vláčná'},
+  {id:'fluffy', icon:'🍛',name:'Jasmínová – sypká',    pp:75, cupRatio:1.1, maxCups:3,prog:'Quick Cook',progTime:'0:35',hint:'1 : 1,1 dle návodu · k omáčce'},
+  {id:'soft',   icon:'🥢',name:'Jasmínová – měkčí',    pp:100,cupRatio:1.5, maxCups:3,prog:'Quick Cook',progTime:'0:35',hint:'1 : 1,5 dle kuchařky · do bowls'},
+  {id:'lowcarb',icon:'🌿',name:'Low Carb (v nástavci)',pp:75, cupRatio:null,maxCups:1,prog:'Low Carb',  progTime:'0:50',hint:'max. 1 odměrka · parní nástavec'},
+];
+const RC_CUP_PRESETS=[0.5,1,1.5,2,2.5,3];
+const RATIO=1.5;   // v hrnci: 1 g rýže : 1,5 ml vody
 
 const KEY='vareni.settings.v1';
-let S={type:'side',mode:'persons',persons:4,rice:'',water:'',leaky:false,pp:{}};
+let S={cooker:'cooker',rcType:'jasmine',rcMode:'persons',rcCups:'1,5',cupMl:160,type:'side',mode:'persons',persons:2,rice:'',water:'',leaky:false,pp:{}};
 {const raw=store.get(KEY);if(raw)try{const s=JSON.parse(raw);if(s&&typeof s==='object')S={...S,...s,pp:{...(s.pp||{})}};}catch(e){store.set('lifeadmin.corrupt.vareni.settings',raw);}}
+if(S.cooker!=='pot')S.cooker='cooker';
 if(!TYPES.some(t=>t.id===S.type))S.type='side';
+if(!RC_TYPES.some(t=>t.id===S.rcType))S.rcType='jasmine';
+if(!['persons','cups','rice'].includes(S.rcMode))S.rcMode='persons';
+if(!(Number(S.cupMl)>=80&&Number(S.cupMl)<=300))S.cupMl=160;
 const save=()=>store.set(KEY,JSON.stringify(S));
 const typ=()=>TYPES.find(t=>t.id===S.type);
-const ppOf=()=>{const v=Number(S.pp[S.type]);return v>0?v:typ().pp;};
+const rcTyp=()=>RC_TYPES.find(t=>t.id===S.rcType);
+const ppKey=()=>S.cooker==='cooker'?'rc_'+S.rcType:S.type;
+const basePp=()=>S.cooker==='cooker'?rcTyp().pp:typ().pp;
+const ppOf=()=>{const v=Number(S.pp[ppKey()]);return v>0?v:basePp();};
+// 1 zarovnaná 160ml odměrka syrové jasmínové rýže váží ~135 g (sypná hmotnost ~0,844 g/ml)
+const cupRiceG=()=>Math.round(S.cupMl*0.84375/5)*5;
 
 // Hodnoty z tabulky v tvém návodu (podle gramů rýže) – mezi řádky se dopočítá
 const T_SALT=[[80,.15],[160,.5],[250,1],[300,1],[350,1.15],[500,1.5]];      // čajové lžičky
@@ -257,8 +287,26 @@ function fat(v){
 }
 const range=(a,b)=>{a=Math.round(a);b=Math.round(b);return a===b?`${a} min`:`${a}–${b} min`;};
 
+function cupWord(v){
+  if(Math.abs(v-1)<0.03)return'odměrka';
+  if(Number.isInteger(v)&&v>=2&&v<=4)return'odměrky';
+  if(Number.isInteger(v)&&v>=5)return'odměrek';
+  return'odměrky';
+}
+function fmtCups(v){
+  const q=Math.round(v*4)/4;
+  if(q>0&&Math.abs(q-v)<=0.06)return `${frac(q)} ${cupWord(q)}`;
+  const r=Math.round(v*10)/10;
+  return `${nf(r,1)} ${cupWord(r)}`;
+}
+
 // Hlavní výpočet: z vybraného vstupu → gramy rýže
 function riceGrams(){
+  if(S.cooker==='cooker'){
+    if(S.rcMode==='persons')return S.persons*ppOf();
+    if(S.rcMode==='cups'){const c=parseNum(S.rcCups);return c>0?c*cupRiceG():null;}
+    const g=parseNum(S.rice);return g>0?g:null;
+  }
   if(S.mode==='persons')return S.persons*ppOf();
   if(S.mode==='rice'){const g=parseNum(S.rice);return g>0?g:null;}
   const ml=parseNum(S.water);if(!(ml>0))return null;
@@ -267,14 +315,42 @@ function riceGrams(){
 const leakExtra=g=>g<=160?10:20;
 
 function renderControls(){
+  const isRC=S.cooker==='cooker';
+  $('riceTitle').textContent=isRC?'🍚 Rýžovar Sencor':'🍲 Rýže v hrnci';
+  $('typeLbl').textContent=isRC?'Jakou rýži v rýžovaru děláš':'Na co ji vaříš';
+  document.querySelectorAll('#cookerSw [data-cooker]').forEach(b=>b.classList.toggle('on',b.dataset.cooker===S.cooker));
+  if(isRC){
+    const rt=rcTyp(),custom=Number(S.pp[ppKey()])>0,cg=cupRiceG();
+    $('types').innerHTML=RC_TYPES.map(t=>`<button class="chip${t.id===S.rcType?' on':''}" data-rctype="${t.id}" aria-pressed="${t.id===S.rcType}"><b>${t.icon} ${t.name}</b><span>${t.hint}</span></button>`).join('');
+    $('ppRow').innerHTML=`Na osobu <input type="text" inputmode="decimal" id="ppIn" value="${ppOf()}" aria-label="Gramů rýže na osobu"> g
+      ${custom?`<button class="reset" id="ppReset">Zpět na ${rt.pp} g</button>`:''}
+      <span>· 1 odměrka = <input type="text" inputmode="numeric" id="cupIn" value="${S.cupMl}" style="width:68px" aria-label="Objem odměrky v ml"> ml (~<span id="cupG">${cg}</span> g)</span>`;
+    $('modes').innerHTML=`<button type="button" data-rcmode="persons" class="${S.rcMode==='persons'?'on':''}">Počtu osob</button>
+      <button type="button" data-rcmode="cups" class="${S.rcMode==='cups'?'on':''}">Odměrek (1–3)</button>
+      <button type="button" data-rcmode="rice" class="${S.rcMode==='rice'?'on':''}">Rýže (g)</button>`;
+    let h='';
+    if(S.rcMode==='persons'){
+      h=`<div class="stepper"><button type="button" data-step="-1" aria-label="O osobu méně">−</button><div class="n" id="pN">${S.persons}</div><div class="u">${plural(S.persons,'osoba','osoby','osob')}</div><button type="button" data-step="1" aria-label="O osobu více">+</button></div>`;
+    }else if(S.rcMode==='cups'){
+      const cN=parseNum(S.rcCups),presets=rt.maxCups===1?[0.5,1]:RC_CUP_PRESETS;
+      h=`<div class="inrow"><input type="text" inputmode="decimal" id="inCups" value="${esc(S.rcCups)}" placeholder="např. 1,5"><span>odměrky rýže (max. ${rt.maxCups})</span></div>
+        <div class="cchips">${presets.map(v=>`<button type="button" data-cup="${String(v).replace('.',',')}" class="${cN===v?'on':''}">${frac(v)} odm.</button>`).join('')}</div>`;
+    }else{
+      h=`<div class="inrow"><input type="text" inputmode="decimal" id="inRice" value="${esc(S.rice)}" placeholder="např. 200"><span>g syrové rýže</span></div>`;
+    }
+    $('inputBox').innerHTML=h;
+    $('leakyRow').hidden=true;
+    return;
+  }
   $('types').innerHTML=TYPES.map(t=>`<button class="chip${t.id===S.type?' on':''}" data-type="${t.id}" aria-pressed="${t.id===S.type}"><b>${t.icon} ${t.name}</b><span>${t.id===S.type?ppOf():t.pp} g na osobu · ${t.hint}</span></button>`).join('');
-  const custom=Number(S.pp[S.type])>0;
+  const custom=Number(S.pp[ppKey()])>0;
   $('ppRow').innerHTML=`Na osobu <input type="text" inputmode="decimal" id="ppIn" value="${ppOf()}" aria-label="Gramů rýže na osobu"> g syrové rýže
     ${custom?`<button class="reset" id="ppReset">Zpět na ${typ().pp} g</button>`:''}`;
-  document.querySelectorAll('#modes [data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===S.mode));
-  $('modes').querySelector('[data-mode=water]').textContent=S.type==='risotto'?'Vývaru (ml)':'Vody (ml)';
+  $('modes').innerHTML=`<button type="button" data-mode="persons" class="${S.mode==='persons'?'on':''}">Počtu osob</button>
+    <button type="button" data-mode="rice" class="${S.mode==='rice'?'on':''}">Rýže (g)</button>
+    <button type="button" data-mode="water" class="${S.mode==='water'?'on':''}">${S.type==='risotto'?'Vývaru (ml)':'Vody (ml)'}</button>`;
   let h='';
-  if(S.mode==='persons')h=`<div class="stepper"><button data-step="-1" aria-label="O osobu méně">−</button><div class="n" id="pN">${S.persons}</div><div class="u">${plural(S.persons,'osoba','osoby','osob')}</div><button data-step="1" aria-label="O osobu více">+</button></div>`;
+  if(S.mode==='persons')h=`<div class="stepper"><button type="button" data-step="-1" aria-label="O osobu méně">−</button><div class="n" id="pN">${S.persons}</div><div class="u">${plural(S.persons,'osoba','osoby','osob')}</div><button type="button" data-step="1" aria-label="O osobu více">+</button></div>`;
   else if(S.mode==='rice')h=`<div class="inrow"><input type="text" inputmode="decimal" id="inRice" value="${esc(S.rice)}" placeholder="např. 230"><span>g syrové rýže</span></div>`;
   else h=`<div class="inrow"><input type="text" inputmode="decimal" id="inWater" value="${esc(S.water)}" placeholder="např. 500"><span>ml ${S.type==='risotto'?'vývaru':'vody'}</span></div>`;
   $('inputBox').innerHTML=h;
@@ -283,6 +359,39 @@ function renderControls(){
 }
 
 function renderResult(){
+  if(S.cooker==='cooker'){
+    const g=riceGrams(),rt=rcTyp(),cg=cupRiceG();
+    if(!(g>0)){
+      $('result').innerHTML=`<h3>Výsledek pro rýžovar</h3><p class="note" style="margin:0">Zadej ${S.rcMode==='cups'?'počet odměrek rýže (např. 1 nebo 1,5)':'kolik gramů syrové rýže vaříš'}.</p>`;
+      renderHowtoRC();return;
+    }
+    const rice=r5(g),cups=g/cg,portions=g/ppOf();
+    const pTxt=S.rcMode==='persons'?`${S.persons} ${plural(S.persons,'osoba','osoby','osob')} × ${ppOf()} g`:`≈ ${nf(portions,1)} ${portions<1.5?'porce':portions<4.5?'porce':'porcí'} (${ppOf()} g/os.)`;
+    const riceMain=S.rcMode==='cups'?fmtCups(cups):`${nf(rice)} g`;
+    const riceSub=S.rcMode==='cups'?`≈ ${nf(rice)} g syrové rýže · ${pTxt}`:`≈ ${fmtCups(cups)} · ${pTxt}`;
+    let waterTile='',warn='';
+    if(rt.id==='lowcarb'){
+      waterTile=`<div class="tile main"><div class="k">Voda</div><div class="v">po rysku 1</div><div class="s">na parním nástavci</div></div>`;
+      if(cups>1.05)warn=`⚠️ V programu <b>Low Carb</b> se do parního nástavce vejde <b>max. 1 odměrka rýže</b> (≈ ${cg} g). Zvol klasickou jasmínovou bez nástavce, nebo vař nadvakrát.`;
+    }else{
+      const wCups=cups*rt.cupRatio,wMl=r5(wCups*S.cupMl);
+      const wMain=S.rcMode==='cups'?fmtCups(wCups):`${nf(wMl)} ml`;
+      const wSub=S.rcMode==='cups'?`≈ ${nf(wMl)} ml (poměr 1 : ${nf(rt.cupRatio,2)})`:`≈ ${fmtCups(wCups)} (1 : ${nf(rt.cupRatio,2)} odm.)`;
+      waterTile=`<div class="tile main"><div class="k">Studená voda</div><div class="v">${wMain}</div><div class="s">${wSub}</div></div>`;
+      if(cups>3.05)warn=`⚠️ Přesahuje kapacitu rýžovaru Sencor SRM 2000WH (<b>max. 3 odměrky</b> ≈ ${nf(3*cg)} g syrové rýže). Rozděl vaření na ${Math.ceil(cups/3)} várky.`;
+    }
+    const salt=interp(T_SALT,g,1,true);
+    const tiles=`<div class="tile main"><div class="k">Jasmínová rýže</div><div class="v">${riceMain}</div><div class="s">${riceSub}</div></div>
+      ${waterTile}
+      <div class="tile"><div class="k">Program</div><div class="v">${rt.prog}</div><div class="s">výchozí čas ~${rt.progTime}${rt.id!=='lowcarb'?' (nebo Slow Cook 0:45)':''}</div></div>
+      <div class="tile"><div class="k">Sůl (volitelně)</div><div class="v">${tsp(salt)}</div><div class="s">k omáčce ano, k číně nemusíš</div></div>`;
+    const tip=rt.id==='lowcarb'
+      ?'💡 Nízkosacharidová příprava: přebytečný škrob zůstane ve vodě pod parním nástavcem.'
+      :'💡 Použij studenou kohoutkovou vodu (5–35 °C). Rýži i vodu můžeš měřit buď přiloženou odměrkou, nebo na kuchyňské váze (1 ml vody = 1 g).';
+    $('result').innerHTML=`<h3>Výsledek pro rýžovar</h3><div class="tiles">${tiles}</div>${warn?`<div class="warnbox">${warn}</div>`:''}<p class="note">${tip}</p>`;
+    renderHowtoRC();
+    return;
+  }
   const g=riceGrams(),t=typ();
   if(!(g>0)){$('result').innerHTML=`<h3>Výsledek</h3><p class="note" style="margin:0">Zadej ${S.mode==='rice'?'kolik máš rýže':'kolik máš '+(S.type==='risotto'?'vývaru':'vody')}.</p>`;renderHowto(null);return;}
   const rice=r5(g),portions=g/ppOf();
@@ -316,6 +425,45 @@ function renderResult(){
   }
   $('result').innerHTML=`<h3>Výsledek</h3><div class="tiles">${tiles}</div>${note?`<p class="note">${note}</p>`:''}`;
   renderHowto(x);
+}
+
+function renderHowtoRC(){
+  const lc=S.rcType==='lowcarb';
+  const steps=lc?[
+    'Odměř <b>max. 1 odměrku</b> jasmínové rýže a důkladně ji propláchni v sítku pod studenou tekoucí vodou, dokud neodtéká čirá voda.',
+    'Zkontroluj, že je <b>vnější dno nerezové nádoby suché</b>, vlož ji do rýžovaru a dovnitř vlož <b>parní nástavec (košík)</b>.',
+    'Nasyp propláchnutou rýži do parního nástavce a nalij studenou kohoutkovou vodu až <b>po rysku 1</b> vyznačenou na parním nástavci. Zaklapni víko, až cvakne.',
+    'Zapoj do zásuvky, tlačítkem <b>Menu</b> navol program <b>Low Carb</b> (rozbliká se, výchozí čas 0:50) a stiskni <b>Start</b>.',
+    'Po 3 dlouhých pípnutích stiskni <b>Warm/Cancel</b>, při otevírání přidrž víko zezadu kvůli páře a rýži načechrej plastovou špachtlí.'
+  ]:[
+    'Odměřenou jasmínovou rýži <b>důkladně propláchni</b> pod studenou vodou (3–5× v sítku, až teče čirá voda; návod doporučuje i 10 min) a nech okapat.',
+    'Zkontroluj, že je <b>vnější dno nerezové nádoby čisté a suché</b>. Nasyp rýži, přilij odměřenou studenou kohoutkovou vodu (případně osol nebo přidej lžičku oleje/másla) a zaklapni víko, až cvakne.',
+    'Tlačítkem <b>Menu</b> vyber <b>Quick Cook</b> (~35 min, rychlá rýže) nebo <b>Slow Cook</b> (~45 min) a stiskni <b>Start</b>. Po obvodu displeje poběží čárky – přesný odpočet minut se ukáže až v posledních ~10 minutách.',
+    'Až rýžovar <b>3× dlouze pípne</b>, přepne se na udržování teploty (<b>Warm</b>, max. 12 h). Vypni ho tlačítkem <b>Warm/Cancel</b>.',
+    'Při otevírání přidrž víko zezadu (pozor na horkou páru!) a rýži <b>hned promíchej a načechrej přiloženou plastovou špachtlí</b> (nikdy kovem), aby odešla pára a rýže se neslepila.'
+  ];
+  $('howto').innerHTML=`<h3>Postup – Sencor SRM 2000WH${lc?' (Low Carb)':''}</h3>
+    <ol class="steps">${steps.map(s=>`<li>${s}</li>`).join('')}</ol>
+    <details><summary>📋 Všech 10 programů rýžovaru Sencor SRM 2000WH</summary><div class="tw"><table>
+      <tr><th>Program</th><th>Čas</th><th>Rozsah (+/−)</th><th>Na co slouží a poznámka</th></tr>
+      <tr><td><b>Quick Cook</b></td><td>0:35</td><td>–</td><td>Rychlé vaření běžné / jasmínové rýže (max. 3 odměrky).</td></tr>
+      <tr><td><b>Slow Cook</b></td><td>0:45</td><td>–</td><td>Pomalá příprava rýže a surovin (např. rýže s kuřecím masem).</td></tr>
+      <tr><td><b>Low Carb</b></td><td>0:50</td><td>–</td><td>Nízkosacharidová rýže – <b>vždy v parním nástavci</b>, max. 1 odměrka, voda po rysku 1.</td></tr>
+      <tr><td><b>Sticky Rice</b></td><td>0:50</td><td>–</td><td>Lepkavá / sushi rýže (v parním nástavci, nebo v nádobě 1 : 1,5).</td></tr>
+      <tr><td><b>Claypot Rice</b></td><td>1:10</td><td>1:00 / 1:10 / 1:20</td><td>Rýže z hrnce – dno potřít olejem, syrové maso hned, vejce/klobásu po 40 min.</td></tr>
+      <tr><td><b>Grain Rice</b></td><td>1:10</td><td>1:00–2:00</td><td>Obiloviny, bulgur, kroupy, čočka (kroupy/proso předem namočit na 2–4 h).</td></tr>
+      <tr><td><b>Porridge</b></td><td>1:00</td><td>1:00 / 1:30 / 2:00</td><td>Kaše – u rýžové max. 1 odměrka (poměr 1 : 8 až 1 : 10), ovesná je hotová za 10–15 min.</td></tr>
+      <tr><td><b>Reheat</b></td><td>0:30</td><td>0:20–0:40</td><td>Ohřev hotového jídla.</td></tr>
+      <tr><td><b>Soup</b></td><td>2:00</td><td>1:00 / 1:30 / 2:00</td><td>Polévky (nemixovat tyčovým mixérem přímo v nádobě rýžovaru!).</td></tr>
+      <tr><td><b>Stew</b></td><td>1:00</td><td>1:00–2:00</td><td>Dušená masová jídla z jednoho hrnce s vývarem (ne na samotnou rýži).</td></tr>
+    </table></div></details>
+    <details><summary>🧼 Odložený start (Preset), čištění víka a chyby E1–E5</summary>
+      <ul class="steps" style="margin-top:8px">
+        <li><b>Odložené dokončení (Preset):</b> vyber program přes <b>Menu</b> → stiskni <b>Preset</b> → pomocí <b>+/−</b> nastav, za kolik hodin má být <i>dovařeno</i> (2–24 h, výchozí 4 h; v létě max. 8 h a nepoužívat pro mléko či vejce) → <b>Start</b>.</li>
+        <li><b>Čištění (nic nesmí do myčky!):</b> nádobu, nástavec, špachtli a odměrku myj v teplé vodě se saponátem. <b>Vnitřní kryt víka</b> po vaření vycvakni tlačítkem, umyj, osuš a při vracení <b>zarovnej otvory s ventilem páry</b>.</li>
+        <li><b>Chyby E1–E4</b> (snímač): odpoj ze zásuvky, chvíli počkej a znovu zapoj. <b>Chyba E5</b> (přehřátí nad 150 °C): odpoj ze zásuvky a nech úplně vychladnout.</li>
+      </ul>
+    </details>`;
 }
 
 function renderHowto(x){
@@ -354,6 +502,15 @@ function render(){renderControls();renderResult();if(typeof renderMeals==='funct
 
 // ===== Ovládání =====
 document.addEventListener('click',e=>{
+  const ck=e.target.closest('[data-cooker]');
+  if(ck){S.cooker=ck.dataset.cooker;save();render();return;}
+  const rct=e.target.closest('[data-rctype]');
+  if(rct){S.rcType=rct.dataset.rctype;if(S.rcType==='lowcarb'&&parseNum(S.rcCups)>1)S.rcCups='1';save();render();return;}
+  const rcm=e.target.closest('[data-rcmode]');
+  if(rcm){S.rcMode=rcm.dataset.rcmode;save();render();const i=$('inCups')||$('inRice');if(i)i.focus();return;}
+  const cp=e.target.closest('[data-cup]');
+  if(cp){S.rcCups=cp.dataset.cup;save();if($('inCups'))$('inCups').value=S.rcCups;
+    document.querySelectorAll('[data-cup]').forEach(b=>b.classList.toggle('on',b===cp));renderResult();return;}
   const ty=e.target.closest('[data-type]');
   if(ty){S.type=ty.dataset.type;save();render();return;}
   const m=e.target.closest('[data-mode]');
@@ -361,19 +518,24 @@ document.addEventListener('click',e=>{
   const st=e.target.closest('[data-step]');
   if(st){S.persons=Math.min(30,Math.max(1,S.persons+Number(st.dataset.step)));save();$('pN').textContent=S.persons;
     $('pN').nextElementSibling.textContent=plural(S.persons,'osoba','osoby','osob');renderResult();return;}
-  if(e.target.id==='ppReset'){delete S.pp[S.type];save();render();return;}
+  if(e.target.id==='ppReset'){delete S.pp[ppKey()];save();render();return;}
   const tm=e.target.closest('[data-timer]');
   if(tm){startTimer(Number(tm.dataset.timer),tm.dataset.label);return;}
 });
 document.addEventListener('input',e=>{
   const id=e.target.id;
   if(id==='inRice'){S.rice=e.target.value;save();renderResult();}
+  else if(id==='inCups'){S.rcCups=e.target.value;save();
+    const cN=parseNum(S.rcCups);document.querySelectorAll('[data-cup]').forEach(b=>b.classList.toggle('on',parseNum(b.dataset.cup)===cN));
+    renderResult();}
   else if(id==='inWater'){S.water=e.target.value;save();renderResult();}
-  else if(id==='ppIn'){const v=parseNum(e.target.value);if(v>0&&v<=500){if(v===typ().pp)delete S.pp[S.type];else S.pp[S.type]=v;save();
-    document.querySelector('.chip.on span').textContent=`${ppOf()} g na osobu · ${typ().hint}`;renderResult();}}
+  else if(id==='ppIn'){const v=parseNum(e.target.value);if(v>0&&v<=500){if(v===basePp())delete S.pp[ppKey()];else S.pp[ppKey()]=v;save();
+    if(S.cooker==='pot'){const sp=document.querySelector('#types .chip.on span');if(sp)sp.textContent=`${ppOf()} g na osobu · ${typ().hint}`;}
+    renderResult();}}
+  else if(id==='cupIn'){const v=parseNum(e.target.value);if(v>=80&&v<=300){S.cupMl=Math.round(v);save();if($('cupG'))$('cupG').textContent=cupRiceG();renderResult();}}
   else if(id==='leaky'){S.leaky=e.target.checked;save();renderResult();}
 });
-document.addEventListener('change',e=>{if(e.target.id==='ppIn')renderControls();});
+document.addEventListener('change',e=>{if(e.target.id==='ppIn'||e.target.id==='cupIn')renderControls();});
 
 // ===== Minutka =====
 let tEnd=0,tLabel='',tInt=null,actx=null,wake=null,beepInt=null;
@@ -603,7 +765,7 @@ $('mBody').addEventListener('click',e=>{
   if(sv){detailServ=Math.min(50,Math.max(1,detailServ+Number(sv.dataset.serv)));redrawDetail();return;}
   if(e.target.closest('[data-dshop]')&&m){addToShop(m,detailServ);return;}
   if(e.target.closest('[data-drice]')&&m){
-    S.mode='persons';S.persons=detailServ;if(S.type==='risotto')S.type='side';save();
+    S.mode='persons';S.rcMode='persons';S.persons=detailServ;if(S.type==='risotto')S.type='side';save();
     closeModal();setTab('rice');render();window.scrollTo({top:0,behavior:'smooth'});toast(`🍚 Rýže pro ${detailServ} ${plural(detailServ,'osobu','osoby','osob')}`);return;}
   const hd=e.target.closest('[data-hdel]');
   if(hd&&m){
